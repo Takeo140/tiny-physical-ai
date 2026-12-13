@@ -67,35 +67,15 @@ family of laws rather than one curve):
 
 | system | state encoding | dt |
 |---|---|---|
-| pendulum | [sin θ, cos θ, ω/4, 0] | 0.03 |
-| oscillator | [x, y, vx/3, vy/3], damped 2-D spring | 0.04 |
-| projectile | [x/1.2, y/2, vx/4, vy/8], gravity, bouncing in a box | 0.015 |
-| orbit | [x/1.5, y/1.5, vx/1.2, vy/1.2], central gravity | 0.03 |
-| lorenz | [x/20, y/25, z/25 − 1, 0], chaotic convection | 0.01 |
-
-6,000 training trajectories and 1,000 held-out test trajectories,
-128 steps each, split evenly across the five systems. No sensors and
-no real machine were involved; that is the seed stage.
-
-## Measured results
-
-Held-out test set (`evaluate.py`). One-step RMSE: feed the true
-sequence, predict each next state. Rollout RMSE: from a 32-step
-context, roll 32 steps feeding predictions back in. Persistence is
-the baseline that predicts the state never changes. Units are the
-encoded state units above.
-
-| system | one-step RMSE | persistence | rollout-32 RMSE | persistence-32 |
-|---|---|---|---|---|
-| pendulum | 0.0075 | 0.0405 | 0.2199 | 0.5656 |
-| oscillator | 0.0062 | 0.0261 | 0.1903 | 0.4290 |
-| projectile | 0.0518 | 0.0632 | 0.2573 | 0.2984 |
-| orbit | 0.0102 | 0.0308 | 0.2336 | 0.5250 |
-| lorenz | 0.0055 | 0.0209 | 0.1947 | 0.2845 |
-| overall | 0.0241 | 0.0392 | 0.2205 | 0.4358 |
+| pendulum | 0.0074 | 0.0405 | 0.2127 | 0.5656 |
+| oscillator | 0.0047 | 0.0261 | 0.1898 | 0.4290 |
+| projectile | 0.0343 | 0.0632 | 0.1908 | 0.2984 |
+| orbit | 0.0088 | 0.0308 | 0.2489 | 0.5250 |
+| lorenz | 0.0049 | 0.0209 | 0.2102 | 0.2845 |
+| overall | 0.0165 | 0.0392 | 0.2116 | 0.4358 |
 
 One-step prediction beats persistence on every system (about 5x on
-the pendulum, 4x on the oscillator and the Lorenz system). The
+the pendulum and oscillator, 4x on the Lorenz system). The
 projectile is the hardest: bounces are discontinuities. Rollouts
 stay well ahead of persistence over 32 steps but accumulate error,
 as expected for a seed of this size.
