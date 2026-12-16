@@ -143,3 +143,13 @@ python3 evaluate.py
 ## License
 
 Apache-2.0. See `LICENSE` and `NOTICE`.
+
+## Quantum RNN variant
+
+`quantum_rnn.py` is the quantum counterpart of this GRU seed: the
+recurrent hidden state is an 8-qubit statevector, each step encodes
+the physical state as Ry rotations and entangles with a CNOT ring,
+and a ridge readout predicts the next-state delta. Exact statevector
+simulation only. Weights: `quantum_rnn_weights.npz`; metrics:
+`quantum_rnn_metrics.json` (one-step RMSE 0.0618 against persistence
+0.0658 on its simulated test set).

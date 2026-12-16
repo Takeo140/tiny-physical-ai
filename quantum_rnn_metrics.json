@@ -1,0 +1,5 @@
+{
+  "model": "quantum RNN (8-qubit statevector recurrence, Ry encoding, CNOT ring, window 16) + ridge readout",
+  "test_one_step_rmse": 0.06179890633593277,
+  "persistence_rmse": 0.06583126509550619
+}
