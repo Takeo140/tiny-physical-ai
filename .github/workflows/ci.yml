@@ -27,3 +27,33 @@ jobs:
           python3 train.py --data /tmp/ci-test.csv --init weights.npz --out /tmp/ci-weights.npz --epochs 2 --batch 16 --seq-len 16
       - name: Prediction from fine-tuned weights
         run: python3 predict.py --weights /tmp/ci-weights.npz --system orbit --steps 16
+
+  # The GPU code path, exercised on CPU (GitHub runners have no NVIDIA
+  # GPU): device resolution, FP32, numpy<->torch equivalence, .npz
+  # round-trip, benchmark smoke. The CPU-vs-GPU output comparison in
+  # tests/test_device.py skips itself without CUDA; run it on a real
+  # NVIDIA GPU machine for that check.
+  gpu-path-cpu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies (CPU torch)
+        run: |
+          pip install numpy pytest
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Device / equivalence tests
+        run: python3 -m pytest -q tests/
+      - name: Torch-path train + predict smoke test
+        run: |
+          python3 train.py --device torch-cpu --data data.npz \
+            --init weights.npz --out /tmp/ci-torch-weights.npz \
+            --steps 5 --batch 16 --seq-len 16 --lr 0.0001
+          python3 predict.py --device torch-cpu \
+            --weights /tmp/ci-torch-weights.npz --system pendulum --steps 16
+          python3 predict.py --weights /tmp/ci-torch-weights.npz \
+            --system pendulum --steps 16
+      - name: Benchmark smoke test (CPU; gpu_memory must be null)
+        run: python3 benchmark.py --device cpu --batch-sizes 1,8 --warmup 1 --repeats 2
