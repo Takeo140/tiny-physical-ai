@@ -1,9 +1,26 @@
 # tiny-physical-ai — A Small Open-Weight Model of Physical Processes
 
-A small GRU model, implemented with numpy only, that reads a sequence
-of physical states and predicts the next state. Its trained weights,
-training data, and code are published openly under Apache-2.0. Anyone
-can extend it and fine-tune it on their own data.
+A small GRU (RNN) model that reads a sequence of physical states and
+predicts the next state. Its trained weights, training data, and code
+are published openly under Apache-2.0. Anyone can extend it and
+fine-tune it on their own data.
+
+**CPU and GPU, with automatic switching.** This RNN runs on both:
+
+- **CPU** — the original numpy implementation (`model.py`), no
+  dependencies beyond numpy; this is the reference path and its
+  results are unchanged.
+- **GPU** — a PyTorch implementation of exactly the same model
+  (`model_torch.py`) for a single NVIDIA CUDA GPU, FP32, reading and
+  writing the same `weights.npz` format, so weights move freely
+  between CPU and GPU.
+- **Automatic switching** — `train.py`, `predict.py`, and
+  `evaluate.py` all take `--device auto` (the default): if a CUDA
+  GPU is available they use it, otherwise they fall back to the
+  numpy CPU path. `--device cpu` forces CPU, `--device cuda` forces
+  the GPU (and errors rather than silently falling back if there is
+  none). See [GPU support](#gpu-support-cpu--gpu-automatic-switching)
+  below.
 
 - Author: Takeo Yamamoto (GitHub: Takeo140)
 - License: Apache-2.0
@@ -28,7 +45,12 @@ processes from state sequences.
   residual prediction — the model predicts the *change* of state
 - Parameters: 691,844
 - State: 4-dimensional vectors, scaled to roughly unit range
-- Dependencies: numpy only (Python 3)
+- Devices: CPU (numpy) and single NVIDIA CUDA GPU (PyTorch), with
+  automatic switching via `--device auto` (default) in training and
+  inference; FP32 on both
+- Dependencies: numpy only (Python 3) for the CPU path; PyTorch
+  (CUDA build) additionally for the GPU path — see
+  `requirements-gpu.txt`
 - Weights file: `weights.npz`, about 2.8 MB
 - Training data: `data.npz` (simulated, see below)
 
@@ -46,9 +68,12 @@ scale up.
 
 - **Open weights**: the trained weights themselves are published under
   Apache-2.0. Anyone may use, modify, and redistribute them freely.
-- **numpy only**: training and prediction reproduce on any machine,
-  with no special environment. The code is short enough to read whole
-  and take over.
+- **numpy on CPU, PyTorch on GPU**: training and prediction
+  reproduce on any machine with numpy alone, and the identical
+  model (same equations, same weights file) also runs on a single
+  NVIDIA CUDA GPU when one is present — `--device auto` switches
+  automatically. The code is short enough to read whole and take
+  over.
 - **Dimensions separated as config**: projection size, hidden size,
   and layer count are configuration, so the model can be enlarged and
   retrained.
@@ -117,6 +142,90 @@ Measure prediction error per system:
 python3 evaluate.py
 ```
 
+Every command above accepts `--device auto|cpu|cuda` (default
+`auto`): GPU when a CUDA GPU is available, numpy CPU otherwise.
+For example, force the GPU for training and prediction:
+
+```bash
+python3 train.py --device cuda --data data.npz --out weights.npz
+python3 predict.py --device cuda --system pendulum --steps 32
+python3 evaluate.py --device cuda
+```
+
+## GPU support (CPU / GPU, automatic switching)
+
+The GRU/RNN in this repository is **dual CPU/GPU**: one model, two
+implementations, automatic device switching.
+
+| | CPU path | GPU path |
+|---|---|---|
+| Implementation | `model.py` (numpy, original) | `model_torch.py` (PyTorch) |
+| Device | any CPU | single NVIDIA CUDA GPU (`cuda:0`) |
+| Precision | FP32 | FP32 (no autocast / half precision) |
+| Weights | `weights.npz` | the same `weights.npz`, unchanged format |
+| Dependencies | numpy | numpy + PyTorch (CUDA build) |
+
+- `--device auto` (default in `train.py`, `predict.py`,
+  `evaluate.py`): uses the GPU if PyTorch sees a CUDA device,
+  otherwise the original numpy CPU path — so the same commands run
+  unchanged on a laptop and on a GPU machine.
+- `--device cpu`: forces the original numpy path (bit-for-bit the
+  previous behaviour and results). `--device torch-cpu` runs the
+  PyTorch code on CPU, mainly to test the GPU code path without a
+  GPU.
+- `--device cuda` (or `cuda:N`): forces that single GPU for
+  training and inference. If no CUDA GPU is available this is an
+  error, never a silent CPU fallback.
+- Same model, not a port to a different architecture: identical GRU
+  equations (including this model's gate order and candidate bias),
+  identical parameter names/shapes/layout, so CPU and GPU outputs
+  agree within FP32 tolerance (only floating-point reduction order
+  may differ) and GPU-trained weights load directly in the numpy
+  model, and vice versa.
+- `tests/test_device.py` checks device resolution, the FP32
+  baseline, numpy↔PyTorch output equivalence, `.npz` round-trip,
+  and CPU-vs-GPU output matching; the CPU/GPU comparison skips
+  gracefully when no CUDA GPU is present.
+- `benchmark.py` measures inference speed per batch size
+  (default 1/8/32/128/512, `--mode train` for a full training step)
+  and, on CUDA, GPU memory allocated/reserved/peak as JSON. On a
+  CPU-only machine it reports CPU speed and `gpu_memory: null`.
+
+```bash
+pip install -r requirements-gpu.txt   # CUDA build of PyTorch for GPU use
+python3 predict.py                    # auto: GPU if present, else CPU
+python3 train.py --device auto --data data.npz --out weights.npz
+python3 benchmark.py --device auto    # batch-wise speed + GPU memory
+python3 -m pytest -q tests/           # incl. CPU/GPU comparison on GPU machines
+```
+
+### Virtual GPU benchmark (estimate, not measured)
+
+> **Virtual estimate only — not measured on real NVIDIA hardware.**
+> No NVIDIA GPU was available where this was produced
+> (`torch.cuda.is_available() = False`); CPU figures were measured,
+> GPU figures are theoretical estimates assuming FP32 eager
+> execution, inputs resident on GPU, and kernel-launch overhead
+> dominating this small recurrent model (~44 MFLOP per 32-step
+> window, ~700–850 kernel launches per forward pass). Run
+> `python3 benchmark.py --device cuda` on a GPU machine for real
+> numbers. Full method, training-step estimates, and memory
+> estimates: [`VIRTUAL_BENCHMARK.md`](VIRTUAL_BENCHMARK.md).
+
+| Batch | RTX 4060-class est. samples/sec | RTX 4090-class est. samples/sec |
+|---:|---:|---:|
+| 1 | 140–500 | 140–500 |
+| 8 | 1,100–3,200 | 1,100–3,200 |
+| 32 | 3,600–11,000 | 4,000–11,000 |
+| 128 | 11,000–32,000 | 13,000–37,000 |
+| 512 | 20,000–57,000 | 30,000–85,000 |
+
+Estimated GPU memory for inference: about 0.5–0.9 GiB total
+(weights ≈2.6 MiB; the CUDA context dominates), so any single
+consumer GPU, including 4 GB cards, is enough. At batch 1 the GPU
+is launch-bound and barely faster than CPU; the GPU win is batched
+throughput.
+
 ## Roadmap
 
 1. **This seed**: five simulated systems, open weights, fine-tuning
@@ -132,13 +241,32 @@ python3 evaluate.py
 
 ## Files
 
-- `model.py` — GRU model, forward/backward, rollout, save/load
+- `model.py` — GRU model (numpy, CPU reference), forward/backward,
+  rollout, save/load
+- `model_torch.py` — the same GRU in PyTorch for CPU / single
+  NVIDIA CUDA GPU, FP32, same `.npz` weights format
+- `device.py` — `--device auto|cpu|torch-cpu|cuda` resolution and
+  automatic CPU/GPU switching (importable without PyTorch)
+- `benchmark.py` — per-batch speed + GPU memory measurement
+- `tests/test_device.py` — device, FP32, numpy↔torch equivalence,
+  and CPU-vs-GPU output tests (GPU comparison skips without CUDA)
+- `requirements-gpu.txt` — optional GPU-path dependencies
+- `VIRTUAL_BENCHMARK.md` — virtual (estimated, not measured) GPU
+  benchmark; see the note below
 - `generate_data.py` — simulation of the five systems
 - `data.npz` — generated training/test trajectories
-- `train.py` — training and fine-tuning CLI
-- `predict.py` — prediction / rollout CLI
-- `evaluate.py` — per-system error measurement
+- `train.py` — training and fine-tuning CLI (`--device auto|cpu|cuda`)
+- `predict.py` — prediction / rollout CLI (`--device auto|cpu|cuda`)
+- `evaluate.py` — per-system error measurement (`--device auto|cpu|cuda`)
 - `weights.npz` — trained weights (open, Apache-2.0)
+- `quantum_rnn.py`, `quantum_rnn_weights.npz`,
+  `quantum_rnn_metrics.json` — quantum RNN variant, numpy CPU
+  reference (separate model, see below)
+- `quantum_rnn_device.py` — the same quantum RNN in PyTorch for
+  CPU / single NVIDIA CUDA GPU, automatic switching, per-batch
+  benchmark + GPU memory; `tests/test_quantum_rnn_device.py`
+  checks it against the numpy reference (CPU/GPU comparison skips
+  without CUDA)
 
 ## License
 
@@ -152,4 +280,42 @@ the physical state as Ry rotations and entangles with a CNOT ring,
 and a ridge readout predicts the next-state delta. Exact statevector
 simulation only. Weights: `quantum_rnn_weights.npz`; metrics:
 `quantum_rnn_metrics.json` (one-step RMSE 0.0618 against persistence
-0.0658 on its simulated test set).
+0.0658 on its simulated test set). This variant is a separate model
+from the GRU above. It now runs on **both CPU and GPU**:
+`quantum_rnn.py` is the original numpy CPU reference (unchanged),
+and `quantum_rnn_device.py` is the identical model in PyTorch
+(complex64/FP32) for CPU or a single NVIDIA CUDA GPU, reading the
+same `quantum_rnn_weights.npz`. `--device auto` (default) switches
+automatically — GPU when PyTorch sees one, CPU otherwise;
+`--device cuda` errors rather than silently falling back.
+
+```bash
+python3 quantum_rnn_device.py              # auto: GPU if present, else CPU
+python3 quantum_rnn_device.py --benchmark  # batch speed + GPU memory
+python3 -m pytest -q tests/test_quantum_rnn_device.py
+```
+
+#### Quantum RNN virtual GPU benchmark (estimate, not measured)
+
+> **Virtual estimate only — not measured on real NVIDIA hardware.**
+> No NVIDIA GPU was available where this was produced
+> (`torch.cuda.is_available() = False`). CPU figures were measured
+> (torch CPU, shared VM: batch 1 ≈188, batch 32 ≈1,161, batch 512
+> ≈2,702 samples/sec); GPU figures are theoretical estimates
+> assuming complex64/FP32 eager execution, inputs resident on GPU,
+> and kernel-launch overhead dominating this tiny statevector
+> model (~700 kernel launches per forward pass). Run
+> `python3 quantum_rnn_device.py --benchmark --device cuda` on a
+> GPU machine for real numbers.
+
+| Batch | RTX 4060-class est. samples/sec | RTX 4090-class est. samples/sec |
+|---:|---:|---:|
+| 1 | 125–330 | 125–330 |
+| 8 | 1,000–2,700 | 1,000–2,700 |
+| 32 | 4,000–10,000 | 4,000–11,000 |
+| 128 | 13,000–32,000 | 16,000–43,000 |
+| 512 | 34,000–100,000 | 51,000–128,000 |
+
+Estimated GPU memory for inference: about 0.4–0.8 GiB total
+(statevector and weights are kilobytes; the CUDA context
+dominates), so any single consumer GPU is enough.

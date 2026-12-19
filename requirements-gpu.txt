@@ -1,0 +1,8 @@
+# Optional GPU path only. The original model needs numpy alone.
+# For an NVIDIA GPU, install the CUDA build of PyTorch matching your
+# driver/CUDA version from https://pytorch.org/get-started/locally/
+# (the default PyPI wheel is CUDA-enabled on Linux/Windows, CPU-only
+# on macOS). A CPU-only torch build also works for tests/benchmarks
+# on CPU; --device cuda then errors instead of falling back silently.
+numpy
+torch
