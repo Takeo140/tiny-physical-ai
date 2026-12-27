@@ -319,3 +319,8 @@ python3 -m pytest -q tests/test_quantum_rnn_device.py
 Estimated GPU memory for inference: about 0.4–0.8 GiB total
 (statevector and weights are kilobytes; the CUDA context
 dominates), so any single consumer GPU is enough.
+
+## Proof
+Machine-checked invariants of the arithmetic core are in [proof/](proof/README.md). Learning and accuracy are measured, not proved.
+
+
